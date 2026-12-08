@@ -1,0 +1,125 @@
+asyncapi: 3.0.0
+info:
+  title: KavoHub Notifications CRM replica subscriptions
+  version: 1.1.0
+  description: >-
+    Additive LR6 contract fragment. Merge these channels, messages and receive
+    operations into the existing Notifications AsyncAPI document. The original
+    nine subscriptions are not included in this fragment.
+defaultContentType: application/json
+servers:
+  local:
+    host: localhost:5672
+    protocol: amqp
+    description: Local RabbitMQ exchange kavohub.events
+channels:
+  crmAccountUpserted:
+    address: crm.account.upserted
+    messages:
+      CrmAccountUpserted:
+        $ref: '#/components/messages/CrmAccountUpserted'
+  crmAccountSnapshot:
+    address: crm.account.snapshot
+    messages:
+      CrmAccountSnapshot:
+        $ref: '#/components/messages/CrmAccountSnapshot'
+operations:
+  receiveCrmAccountUpserted:
+    action: receive
+    channel:
+      $ref: '#/channels/crmAccountUpserted'
+    messages:
+      - $ref: '#/channels/crmAccountUpserted/messages/CrmAccountUpserted'
+  receiveCrmAccountSnapshot:
+    action: receive
+    channel:
+      $ref: '#/channels/crmAccountSnapshot'
+    messages:
+      - $ref: '#/channels/crmAccountSnapshot/messages/CrmAccountSnapshot'
+components:
+  messages:
+    CrmAccountUpserted:
+      name: CrmAccountUpserted
+      title: CRM account upserted
+      summary: Create or update the Notifications account replica.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/CrmAccountEvent'
+      examples:
+        - name: accountUpdated
+          summary: Account replica update with an email address.
+          payload:
+            specversion: '1.0'
+            id: 61b80a39-1d35-43aa-96a9-a2626471e057
+            type: crm.account.upserted
+            source: kavohub/crm
+            time: '2026-12-08T09:41:27Z'
+            correlationId: c0ffee00-1234-4abc-9def-000000000042
+            data:
+              accountId: ACC-000587
+              version: 3
+              email: owner@example.com
+              displayName: Кав'ярня Центральна
+    CrmAccountSnapshot:
+      name: CrmAccountSnapshot
+      title: CRM account snapshot
+      summary: Repair the Notifications account replica from CRM's authoritative snapshot.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/CrmAccountEvent'
+      examples:
+        - name: accountSnapshotWithoutEmail
+          summary: Authoritative snapshot without email; a later email delivery has no recipient address.
+          payload:
+            specversion: '1.0'
+            id: 091b1e51-80c4-4d51-92a1-25ec2a67254b
+            type: crm.account.snapshot
+            source: kavohub/crm
+            time: '2026-12-08T09:45:00Z'
+            correlationId: c0ffee00-1234-4abc-9def-000000000042
+            data:
+              accountId: ACC-000587
+              version: 3
+              displayName: Кав'ярня Центральна
+  schemas:
+    CrmAccountEvent:
+      type: object
+      additionalProperties: false
+      required: [specversion, id, type, source, time, correlationId, data]
+      properties:
+        specversion:
+          type: string
+          const: '1.0'
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [crm.account.upserted, crm.account.snapshot]
+        source:
+          type: string
+          const: kavohub/crm
+        time:
+          type: string
+          format: date-time
+        correlationId:
+          type: string
+          format: uuid
+        data:
+          type: object
+          additionalProperties: false
+          required: [accountId, version, displayName]
+          properties:
+            accountId:
+              type: string
+              description: Canonical account identifier used by the contract (C-03).
+            version:
+              type: integer
+              minimum: 1
+            email:
+              type: [string, 'null']
+              format: email
+              description: Optional. If absent or null, do not send; fail with no_recipient_email.
+            displayName:
+              type: string
+              minLength: 1

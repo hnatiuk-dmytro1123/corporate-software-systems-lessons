@@ -1,0 +1,115 @@
+openapi: 3.1.0
+info:
+  title: KavoHub Notifications API
+  version: 1.1.0
+  description: >-
+    Additive LR6 contract fragment for notification resend. Merge this path and
+    its components into the complete Notifications OpenAPI document when that
+    base contract is available.
+paths:
+  /notifications/{id}/resend:
+    post:
+      operationId: resendNotification
+      summary: Resend a notification
+      description: >-
+        For a notification whose errorCode is unknown_outcome, the caller must
+        set acknowledgeDuplicateRisk to true. Otherwise the request is rejected
+        with 422. A successful manual resend is audited and may result in a
+        duplicate if SMTP had accepted the previous attempt.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Notification identifier.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResendNotificationRequest'
+            examples:
+              acknowledgeDuplicateRisk:
+                summary: Manually retry an unknown SMTP outcome after acknowledging duplicate risk.
+                value:
+                  acknowledgeDuplicateRisk: true
+              ordinaryResend:
+                summary: Resend when no unknown SMTP outcome is recorded.
+                value: {}
+      responses:
+        '202':
+          description: Resend was accepted for processing and audited.
+        '401':
+          description: Missing or invalid access token.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Caller is not authorized to resend this notification.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Notification does not exist or is not visible to the caller.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: A resend for this notification is already in progress.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: >-
+            The notification has errorCode unknown_outcome and
+            acknowledgeDuplicateRisk is missing or false.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                duplicateRiskAcknowledgementRequired:
+                  value:
+                    type: https://kavohub.example/problems/duplicate-risk-acknowledgement-required
+                    title: Duplicate risk acknowledgement required
+                    status: 422
+                    detail: Set acknowledgeDuplicateRisk to true to manually resend a notification with unknown_outcome.
+                    instance: /notifications/ntf-123/resend
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ResendNotificationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        acknowledgeDuplicateRisk:
+          type: boolean
+          description: >-
+            Optional for ordinary resend. Required and true when the notification
+            has errorCode unknown_outcome; otherwise the API returns 422.
+    Problem:
+      type: object
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
